@@ -1,0 +1,1165 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>粒子相册 · 场景影像</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2304050a'/%3E%3Cg fill='%238fd7ff'%3E%3Ccircle cx='9' cy='11' r='1.6'/%3E%3Ccircle cx='16' cy='8' r='1.2'/%3E%3Ccircle cx='23' cy='13' r='1.5'/%3E%3Ccircle cx='12' cy='18' r='1.3'/%3E%3Ccircle cx='19' cy='19' r='1.7'/%3E%3Ccircle cx='25' cy='22' r='1.1'/%3E%3Ccircle cx='8' cy='24' r='1.2'/%3E%3Ccircle cx='15' cy='26' r='1.4'/%3E%3C/g%3E%3C/svg%3E">
+<meta name="theme-color" content="#04050a">
+<style>
+  :root{
+    --ink:#eef3f8;
+    --dim:rgba(238,243,248,.42);
+    --faint:rgba(238,243,248,.16);
+    --line:rgba(255,255,255,.09);
+    --accent:#8fd7ff;
+  }
+  *{box-sizing:border-box;}
+  html,body{
+    margin:0;height:100%;overflow:hidden;background:#04050a;color:var(--ink);
+    font-family:"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei","Hiragino Sans GB",system-ui,-apple-system,sans-serif;
+    -webkit-font-smoothing:antialiased;
+    user-select:none;
+  }
+  #gl{position:fixed;inset:0;width:100%;height:100%;display:block;}
+
+  /* 覆盖层：暗角 + 顶部/底部渐隐 */
+  .fx{position:fixed;inset:0;pointer-events:none;z-index:2;}
+  .fx.vignette{background:radial-gradient(125% 95% at 50% 46%,rgba(0,0,0,0) 38%,rgba(0,0,0,.62) 100%);}
+  .fx.top{background:linear-gradient(180deg,rgba(4,5,10,.78) 0%,rgba(4,5,10,0) 22%);}
+  .fx.bottom{background:linear-gradient(0deg,rgba(4,5,10,.92) 0%,rgba(4,5,10,.45) 12%,rgba(4,5,10,0) 26%);}
+
+  /* 顶栏 */
+  header{
+    position:fixed;top:0;left:0;right:0;z-index:5;
+    display:flex;justify-content:space-between;align-items:flex-start;
+    padding:26px 34px;pointer-events:none;
+  }
+  .brand .eyebrow{
+    font-size:11px;letter-spacing:.26em;color:var(--dim);text-transform:uppercase;
+    margin-bottom:9px;
+  }
+  .brand h1{
+    margin:0;font-size:25px;font-weight:300;letter-spacing:.34em;
+    text-shadow:0 0 28px rgba(120,190,255,.28);
+  }
+  .brand .sub{
+    margin-top:9px;font-size:12px;letter-spacing:.16em;color:var(--dim);
+  }
+
+  .counter{text-align:right;min-width:150px;}
+  .counter .num{
+    font-variant-numeric:tabular-nums;
+    font-size:30px;font-weight:200;letter-spacing:.06em;line-height:1;
+  }
+  .counter .num span{font-size:13px;color:var(--dim);letter-spacing:.1em;margin-left:6px;}
+  .counter .file{
+    margin-top:8px;font-size:11px;letter-spacing:.1em;color:var(--dim);
+    font-variant-numeric:tabular-nums;
+  }
+
+  /* 底部胶片条 */
+  #stripWrap{
+    position:fixed;left:0;right:0;bottom:0;height:118px;z-index:6;
+    pointer-events:none;
+  }
+  #strip{
+    position:absolute;inset:0;
+  }
+  .th{
+    position:absolute;bottom:26px;width:58px;height:78px;padding:0;
+    border:1px solid rgba(255,255,255,.14);border-radius:3px;
+    background:#0b0e15;overflow:hidden;cursor:pointer;
+    transition:transform .32s cubic-bezier(.22,.61,.36,1),border-color .25s,opacity .25s,box-shadow .3s;
+    pointer-events:auto;opacity:.5;
+  }
+  .th img{width:100%;height:100%;object-fit:cover;display:block;filter:saturate(.85) brightness(.85);transition:filter .25s;}
+  .th:hover{opacity:.92;border-color:rgba(255,255,255,.4);}
+  .th.on{
+    opacity:1;border-color:rgba(143,215,255,.85);
+    box-shadow:0 0 0 1px rgba(143,215,255,.35),0 6px 26px rgba(80,170,255,.32);
+    transform:translateY(-8px) scale(1.06);
+  }
+  .th.on img{filter:saturate(1) brightness(1);}
+
+  /* 手势面板 */
+  #camPanel{
+    position:fixed;right:32px;bottom:132px;z-index:7;width:186px;
+    opacity:0;transform:translateY(10px);transition:opacity .5s,transform .5s;
+    pointer-events:none;
+  }
+  #camPanel.show{opacity:1;transform:none;}
+  .camBox{
+    position:relative;width:186px;height:140px;border-radius:4px;overflow:hidden;
+    background:#080a10;border:1px solid var(--line);
+    box-shadow:0 12px 40px rgba(0,0,0,.6);
+  }
+  #cam,#camOverlay{
+    position:absolute;inset:0;width:100%;height:100%;object-fit:cover;
+  }
+  #cam{transform:scaleX(-1);opacity:.62;filter:grayscale(.35) contrast(1.05);}
+  #camOverlay{transform:scaleX(-1);}
+  .camBox::after{
+    content:"";position:absolute;inset:0;pointer-events:none;
+    background:linear-gradient(180deg,rgba(4,5,10,0) 55%,rgba(4,5,10,.75) 100%);
+  }
+  .camState{
+    margin-top:9px;display:flex;align-items:center;gap:8px;
+    font-size:11px;letter-spacing:.14em;color:var(--dim);
+  }
+  .dot{width:5px;height:5px;border-radius:50%;background:#445;flex:none;transition:background .25s,box-shadow .25s;}
+  .dot.on{background:var(--accent);box-shadow:0 0 10px rgba(143,215,255,.9);}
+  .dot.warn{background:#ffb454;box-shadow:0 0 10px rgba(255,180,84,.8);}
+  #camStateText{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+
+  /* 相机按钮 */
+  #camBtn{
+    position:fixed;right:32px;bottom:250px;z-index:8;
+    padding:9px 16px;border-radius:999px;border:1px solid rgba(143,215,255,.45);
+    background:rgba(10,16,26,.72);color:var(--accent);
+    font-size:12px;letter-spacing:.14em;cursor:pointer;
+    backdrop-filter:blur(8px);transition:all .25s;
+    font-family:inherit;
+  }
+  #camBtn:hover{background:rgba(143,215,255,.14);border-color:var(--accent);}
+  #camBtn.hide{opacity:0;pointer-events:none;transform:translateY(6px);}
+
+  /* 左下角操作说明 */
+  .legend{
+    position:fixed;left:34px;bottom:136px;z-index:6;
+    font-size:11px;line-height:2.05;letter-spacing:.08em;color:var(--dim);
+    pointer-events:none;
+  }
+  .legend b{color:rgba(238,243,248,.78);font-weight:400;}
+  .legend .k{
+    display:inline-block;min-width:44px;color:var(--accent);font-weight:400;
+  }
+
+  /* 控制条 */
+  .controls{
+    position:fixed;left:34px;top:132px;z-index:6;display:flex;flex-direction:column;gap:8px;
+  }
+  .cbtn{
+    display:flex;align-items:center;gap:9px;
+    padding:7px 13px 7px 10px;border-radius:999px;border:1px solid var(--line);
+    background:rgba(10,14,22,.5);color:rgba(238,243,248,.7);
+    font-size:11px;letter-spacing:.12em;cursor:pointer;
+    backdrop-filter:blur(6px);transition:all .22s;font-family:inherit;
+  }
+  .cbtn:hover{border-color:rgba(255,255,255,.28);color:#fff;background:rgba(20,28,42,.7);}
+  .cbtn svg{width:13px;height:13px;flex:none;opacity:.8;}
+  .cbtn.on{border-color:rgba(143,215,255,.55);color:var(--accent);background:rgba(143,215,255,.1);}
+
+  /* 载入层 */
+  #loader{
+    position:fixed;inset:0;z-index:50;background:#04050a;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;
+    transition:opacity .9s ease;
+  }
+  #loader.done{opacity:0;pointer-events:none;}
+  .ldTitle{font-size:13px;letter-spacing:.42em;color:rgba(238,243,248,.62);}
+  .ldBar{width:210px;height:1px;background:rgba(255,255,255,.1);overflow:hidden;}
+  .ldBar i{display:block;height:100%;width:0;background:var(--accent);transition:width .35s ease;box-shadow:0 0 12px rgba(143,215,255,.8);}
+  .ldTip{font-size:10px;letter-spacing:.2em;color:rgba(238,243,248,.28);}
+
+  /* 提示气泡 */
+  #toast{
+    position:fixed;left:50%;top:50%;transform:translate(-50%,-50%) translateY(8px);
+    z-index:40;padding:14px 22px;border-radius:3px;
+    background:rgba(6,9,14,.9);border:1px solid var(--line);
+    font-size:12px;letter-spacing:.14em;color:rgba(238,243,248,.8);
+    opacity:0;pointer-events:none;transition:opacity .4s,transform .4s;
+    max-width:70vw;text-align:center;line-height:1.9;
+  }
+  #toast.show{opacity:1;transform:translate(-50%,-50%) translateY(0);}
+
+  @media (max-width:820px){
+    header{padding:18px 18px;}
+    .brand h1{font-size:18px;letter-spacing:.22em;}
+    .brand .sub{display:none;}
+    .counter .num{font-size:20px;}
+    .legend{display:none;}
+    #camPanel{right:14px;bottom:120px;transform:scale(.82);transform-origin:bottom right;}
+    #camBtn{right:16px;bottom:230px;}
+    .controls{left:16px;top:96px;}
+  }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<div class="fx vignette"></div>
+<div class="fx top"></div>
+<div class="fx bottom"></div>
+
+<header>
+  <div class="brand">
+    <div class="eyebrow">风景与城市 · 粒子影像空间</div>
+    <h1>粒子相册</h1>
+    <div class="sub" id="subline">载入中</div>
+  </div>
+  <div class="counter">
+    <div class="num"><em id="idxNum" style="font-style:normal">0001</em><span>/ <em id="totalNum" style="font-style:normal">0000</em></span></div>
+    <div class="file" id="fileName">—</div>
+  </div>
+</header>
+
+<div class="controls">
+  <button class="cbtn" id="btnTour">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M8 5v14l11-7z"/></svg>
+    <span>自动巡游</span>
+  </button>
+  <button class="cbtn" id="btnScatter">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="2.2"/><circle cx="5" cy="6" r="1.3"/><circle cx="19" cy="6" r="1.3"/><circle cx="5" cy="18" r="1.3"/><circle cx="19" cy="18" r="1.3"/></svg>
+    <span>打散 / 聚合</span>
+  </button>
+  <button class="cbtn" id="btnFull">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 9V4h5M20 15v5h-5M20 9V4h-5M4 15v5h5"/></svg>
+    <span>全屏</span>
+  </button>
+</div>
+
+<div class="legend">
+  <div><span class="k">张开</span><b>聚合 · 照片从尘埃中显影</b></div>
+  <div><span class="k">握拳</span><b>打散 · 粒子飞离</b></div>
+  <div><span class="k">挥手</span><b>切换上一张 / 下一张</b></div>
+  <div><span class="k">远近</span><b>手掌靠近镜头则画面推近</b></div>
+</div>
+
+<div id="camPanel">
+  <div class="camBox">
+    <video id="cam" playsinline muted autoplay></video>
+    <canvas id="camOverlay" width="372" height="280"></canvas>
+  </div>
+  <div class="camState"><i class="dot" id="camDot"></i><span id="camStateText">未启用手势</span></div>
+</div>
+
+<button id="camBtn">启用摄像头手势</button>
+
+<div id="stripWrap"><div id="strip"></div></div>
+
+<div id="toast"></div>
+
+<div id="loader">
+  <div class="ldTitle">数 媒 现 场 影 像</div>
+  <div class="ldBar"><i id="ldBar"></i></div>
+  <div class="ldTip" id="ldTip">正在建立粒子索引</div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three.module.js"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+/* =========================================================
+   0. 基础设置
+   ========================================================= */
+const $ = (s) => document.querySelector(s);
+const canvas = $('#gl');
+const IS_FILE = location.protocol === 'file:';
+const QS = new URLSearchParams(location.search);
+const LOW = QS.has('low');   // 低配模式：?low=1
+const STILL = QS.has('still'); // 静态预览：?still=1（跳过入场动画，供截图/排查用）
+
+const CFG = {
+  MAX_POINTS: 52000,      // 单张照片最大粒子数
+  TARGET_POINTS: 44000,   // 采样目标
+  GALAXY_STRIDE: LOW ? 4 : 1,
+  PLANE_H: 6.9,           // 竖图最大高度
+  PLANE_W: 10.4,          // 横图最大宽度
+  CAM_Z: 11.6,
+  BUILD_TIME: 0.95,       // 聚合动画时长
+  SWAP_OUT: 330,          // 打散等待
+  SWAP_FADE: 130,
+};
+
+const renderer = new THREE.WebGLRenderer({
+  canvas, antialias: true, powerPreference: 'high-performance', alpha: false,
+});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setClearColor(0x04050a, 1);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(46, innerWidth / innerHeight, 0.1, 900);
+camera.position.set(0, 0, CFG.CAM_Z);
+
+const world = new THREE.Group();
+scene.add(world);
+
+/* =========================================================
+   1. 着色器
+   ========================================================= */
+const ACTIVE_VERT = `
+attribute vec3 aColor;
+attribute vec3 aStart;
+attribute vec3 aScatter;
+attribute float aDelay;
+attribute float aSize;
+
+uniform float uProgress;
+uniform float uScatter;
+uniform float uTime;
+uniform float uSize;
+uniform float uDpr;
+uniform float uOpacity;
+
+varying vec3 vColor;
+varying float vAlpha;
+varying float vLum;
+
+float easeOutCubic(float x){ return 1.0 - pow(1.0 - x, 3.0); }
+
+void main(){
+  float d = clamp((uProgress - aDelay * 0.42) / 0.58, 0.0, 1.0);
+  float e = easeOutCubic(d);
+
+  vec3 pos = mix(aStart, position, e);
+  pos += aScatter * uScatter * (2.2 + aDelay * 4.4);
+
+  float t = uTime;
+  float amp = 0.014 + 0.030 * (1.0 - e);
+  pos.x += sin(t * 0.85 + aDelay * 17.0) * amp;
+  pos.y += cos(t * 0.72 + aDelay * 11.0) * amp;
+  pos.z += sin(t * 0.61 + aDelay *  7.0) * amp * 1.6;
+
+  vec4 mv = modelViewMatrix * vec4(pos, 1.0);
+  gl_Position = projectionMatrix * mv;
+
+  float ps = uSize * aSize * uDpr * (11.6 / max(0.001, -mv.z));
+  float lumV = dot(aColor, vec3(0.299, 0.587, 0.114));
+  vLum = lumV;
+  // 亮部（天空、雪地）收细一点，避免整片糊成白噪点
+  float dimS = 1.0 - 0.34 * smoothstep(0.52, 0.95, lumV);
+  gl_PointSize = clamp(ps * dimS, 0.8, 30.0);
+
+  vColor = aColor;
+  vAlpha = uOpacity * (0.18 + 0.82 * e) * (1.0 - uScatter * 0.30);
+}
+`;
+// 注意：uOpacity 在下面通过字符串替换补进声明，避免重复维护
+const ACTIVE_FRAG = `
+precision highp float;
+varying vec3 vColor;
+varying float vAlpha;
+varying float vLum;
+void main(){
+  vec2 c = gl_PointCoord - vec2(0.5);
+  float r = length(c);
+  if (r > 0.5) discard;
+  float a = 1.0 - smoothstep(0.34, 0.5, r);
+  float dim = 1.0 - 0.52 * smoothstep(0.52, 0.96, vLum);
+  gl_FragColor = vec4(vColor, a * vAlpha * dim);
+}
+`;
+
+const GALAXY_VERT = `
+attribute vec3 aColor;
+attribute float aSize;
+uniform float uDpr;
+varying vec3 vColor;
+varying float vAlpha;
+void main(){
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  gl_Position = projectionMatrix * mv;
+  gl_PointSize = clamp(aSize * uDpr * (13.0 / max(0.001, -mv.z)), 0.7, 5.5);
+  vColor = aColor;
+  float near = smoothstep(2.0, 7.0, -mv.z);
+  float far  = 1.0 - smoothstep(120.0, 240.0, -mv.z);
+  vAlpha = 0.60 * near * far;
+}
+`;
+const GALAXY_FRAG = `
+precision highp float;
+varying vec3 vColor;
+varying float vAlpha;
+void main(){
+  vec2 c = gl_PointCoord - vec2(0.5);
+  float r = length(c);
+  if (r > 0.5) discard;
+  float a = smoothstep(0.5, 0.05, r);
+  gl_FragColor = vec4(vColor, a * vAlpha);
+}
+`;
+
+/* =========================================================
+   2. 主粒子云（当前照片）
+   ========================================================= */
+const MAX = CFG.MAX_POINTS;
+const activeGeo = new THREE.BufferGeometry();
+const posArr     = new Float32Array(MAX * 3);
+const colArr     = new Float32Array(MAX * 3);
+const startArr   = new Float32Array(MAX * 3);
+const scatterArr = new Float32Array(MAX * 3);
+const delayArr   = new Float32Array(MAX);
+const sizeArr    = new Float32Array(MAX);
+
+const attrPos = new THREE.BufferAttribute(posArr, 3).setUsage(THREE.DynamicDrawUsage);
+const attrCol = new THREE.BufferAttribute(colArr, 3).setUsage(THREE.DynamicDrawUsage);
+const attrStart = new THREE.BufferAttribute(startArr, 3).setUsage(THREE.DynamicDrawUsage);
+const attrScatter = new THREE.BufferAttribute(scatterArr, 3).setUsage(THREE.DynamicDrawUsage);
+const attrDelay = new THREE.BufferAttribute(delayArr, 1).setUsage(THREE.DynamicDrawUsage);
+const attrSize = new THREE.BufferAttribute(sizeArr, 1).setUsage(THREE.DynamicDrawUsage);
+
+activeGeo.setAttribute('position', attrPos);
+activeGeo.setAttribute('aColor', attrCol);
+activeGeo.setAttribute('aStart', attrStart);
+activeGeo.setAttribute('aScatter', attrScatter);
+activeGeo.setAttribute('aDelay', attrDelay);
+activeGeo.setAttribute('aSize', attrSize);
+activeGeo.setDrawRange(0, 0);
+
+const activeMat = new THREE.ShaderMaterial({
+  uniforms: {
+    uProgress: { value: 0 },
+    uScatter:  { value: 1 },
+    uTime:     { value: 0 },
+    uSize:     { value: 2.45 },
+    uDpr:      { value: renderer.getPixelRatio() },
+    uOpacity:  { value: 1 },
+  },
+  vertexShader: ACTIVE_VERT,
+  fragmentShader: ACTIVE_FRAG,
+  transparent: true,
+  depthTest: false,
+  depthWrite: false,
+  blending: THREE.NormalBlending,
+});
+
+const activePoints = new THREE.Points(activeGeo, activeMat);
+activePoints.frustumCulled = false;
+world.add(activePoints);
+
+/* =========================================================
+   3. 背景粒子宇宙（全部 1134 张照片的低密度分身）
+   ========================================================= */
+const GALAXY_VERT_SRC = GALAXY_VERT.replace(
+  'uniform float uDpr;',
+  'uniform float uDpr;\nuniform float uGalaxyOpacity;'
+).replace('vAlpha = 0.60 * near * far;', 'vAlpha = uGalaxyOpacity * near * far;');
+
+let galaxyMat = null;
+let galaxyPoints = null;
+
+/* =========================================================
+   4. 数据加载
+   ========================================================= */
+const state = {
+  items: [],
+  index: 0,
+  busy: false,
+  progress: 0,
+  buildStart: -10,
+  scatter: 1,
+  scatterTarget: 1,
+  opacity: 0,
+  opacityTarget: 0,
+  rotX: 0, rotY: 0,
+  rotXT: 0, rotYT: 0,
+  spin: 0,
+  camZ: CFG.CAM_Z,
+  cellWorld: 0.045,
+  camZT: CFG.CAM_Z,
+  tour: false,
+  tourTimer: null,
+  scatterLock: 0,
+  handActive: false,
+  lastHandAt: 0,
+};
+
+const previewCache = new Map();
+function loadPreview(name) {
+  if (previewCache.has(name)) return Promise.resolve(previewCache.get(name));
+  return new Promise((res, rej) => {
+    const im = new Image();
+    im.decoding = 'async';
+    im.onload = () => {
+      if (previewCache.size > 40) {
+        const k = previewCache.keys().next().value;
+        previewCache.delete(k);
+      }
+      previewCache.set(name, im);
+      res(im);
+    };
+    im.onerror = () => rej(new Error('load fail ' + name));
+    im.src = './preview/' + name;
+  });
+}
+
+async function loadData() {
+  const bar = $('#ldBar');
+  const tip = $('#ldTip');
+  bar.style.width = '18%';
+  const metaResp = await fetch('./data/album.json');
+  const meta = await metaResp.json();
+  state.items = meta.items;
+  bar.style.width = '46%';
+  tip.textContent = '正在载入粒子坐标';
+
+  const buf = await (await fetch('./data/galaxy.bin')).arrayBuffer();
+  const bin = new Uint8Array(buf);
+  bar.style.width = '72%';
+  tip.textContent = '正在铺展星际尘埃';
+  buildGalaxy(bin, meta.gw, meta.gh);
+  bar.style.width = '100%';
+}
+
+function buildGalaxy(bin, gw, gh) {
+  const N = state.items.length;
+  const perImg = gw * gh * 5;
+  const stride = CFG.GALAXY_STRIDE;
+  const perCount = Math.ceil((gw * gh) / stride);
+  const total = N * perCount;
+
+  const pos = new Float32Array(total * 3);
+  const col = new Float32Array(total * 3);
+  const siz = new Float32Array(total);
+
+  const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+  let p = 0;
+
+  for (let i = 0; i < N; i++) {
+    // 斐波那契球面分布
+    const y = 1 - (i / Math.max(1, N - 1)) * 2;
+    const r = Math.sqrt(Math.max(0, 1 - y * y));
+    const th = goldenAngle * i;
+    const dir = new THREE.Vector3(Math.cos(th) * r, y, Math.sin(th) * r).normalize();
+
+    const radius = 34 + Math.random() * 46;
+    const cx = dir.x * radius, cy = dir.y * radius, cz = dir.z * radius;
+
+    // 切向基
+    const up = Math.abs(dir.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+    const u = new THREE.Vector3().crossVectors(up, dir).normalize();
+    const v = new THREE.Vector3().crossVectors(dir, u).normalize();
+
+    const item = state.items[i];
+    const aspect = item.w && item.h ? item.w / item.h : 0.75;
+    const size = 2.4 + Math.random() * 1.9;
+    const sw = aspect >= 1 ? size : size * aspect;
+    const sh = aspect >= 1 ? size / aspect : size;
+
+    const base = i * perImg;
+    for (let k = 0; k < gw * gh; k += stride) {
+      const o = base + k * 5;
+      const ux = (bin[o] / 255 - 0.5) * sw;
+      const uy = (0.5 - bin[o + 1] / 255) * sh;
+      const rr = bin[o + 2] / 255;
+      const gg = bin[o + 3] / 255;
+      const bb = bin[o + 4] / 255;
+
+      pos[p * 3]     = cx + u.x * ux + v.x * uy;
+      pos[p * 3 + 1] = cy + u.y * ux + v.y * uy;
+      pos[p * 3 + 2] = cz + u.z * ux + v.z * uy;
+
+      // 远端偏冷、近端偏暖，制造星云层次
+      const depthMix = 0.55 + Math.random() * 0.45;
+      col[p * 3]     = rr * depthMix * 0.92;
+      col[p * 3 + 1] = gg * depthMix * 0.95;
+      col[p * 3 + 2] = bb * depthMix * 1.0;
+
+      siz[p] = 0.75 + Math.random() * 1.05;
+      p++;
+    }
+  }
+
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
+  g.setAttribute('aSize', new THREE.BufferAttribute(siz, 1));
+
+  galaxyMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uDpr: { value: renderer.getPixelRatio() },
+      uGalaxyOpacity: { value: 1.15 },
+    },
+    vertexShader: GALAXY_VERT_SRC,
+    fragmentShader: GALAXY_FRAG,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+
+  galaxyPoints = new THREE.Points(g, galaxyMat);
+  galaxyPoints.frustumCulled = false;
+  world.add(galaxyPoints);
+}
+
+/* =========================================================
+   5. 图片 → 粒子
+   ========================================================= */
+function fillFromImage(img) {
+  const MAXDIM = 320;
+  const sc = Math.min(1, MAXDIM / Math.max(img.width, img.height));
+  const w = Math.max(2, Math.round(img.width * sc));
+  const h = Math.max(2, Math.round(img.height * sc));
+  const cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  const ctx = cv.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0, w, h);
+  const d = ctx.getImageData(0, 0, w, h).data;
+
+  const aspect = w / h;
+  const target = LOW ? 14000 : CFG.TARGET_POINTS;
+  let cols = Math.max(2, Math.round(Math.sqrt(target * aspect)));
+  let rows = Math.max(2, Math.round(target / cols));
+  if (cols * rows > MAX) rows = Math.max(2, Math.floor(MAX / cols));
+
+  const planeH = aspect >= 1 ? Math.min(CFG.PLANE_H, CFG.PLANE_W / aspect) : CFG.PLANE_H;
+  const planeW = aspect >= 1 ? CFG.PLANE_W : CFG.PLANE_H * aspect;
+
+  const cellW = planeW / cols;
+  const cellH = planeH / rows;
+  state.cellWorld = Math.min(cellW, cellH);
+  updatePointScale();
+
+  let n = 0;
+  for (let gy = 0; gy < rows && n < MAX; gy++) {
+    for (let gx = 0; gx < cols && n < MAX; gx++) {
+      const u = (gx + 0.5) / cols;
+      const v = (gy + 0.5) / rows;
+      const px = Math.min(w - 1, Math.floor(u * w));
+      const py = Math.min(h - 1, Math.floor(v * h));
+      const o = (py * w + px) * 4;
+
+      const R = d[o] / 255, G = d[o + 1] / 255, B = d[o + 2] / 255;
+      const lum = 0.2126 * R + 0.7152 * G + 0.0722 * B;
+      if (lum < 0.022) continue;   // 死黑不发粒子
+
+      const X = (u - 0.5) * planeW + (Math.random() - 0.5) * cellW * 0.82;
+      const Y = (0.5 - v) * planeH + (Math.random() - 0.5) * cellH * 0.82;
+      const Z = (lum - 0.42) * 0.62 + (Math.random() - 0.5) * 0.06;
+
+      posArr[n * 3] = X;
+      posArr[n * 3 + 1] = Y;
+      posArr[n * 3 + 2] = Z;
+
+      // 起点：远处球壳，制造“从宇宙里飞来”的显影感
+      const th = Math.random() * Math.PI * 2;
+      const ph = Math.acos(2 * Math.random() - 1);
+      const rad = 9 + Math.random() * 11;
+      startArr[n * 3]     = Math.sin(ph) * Math.cos(th) * rad;
+      startArr[n * 3 + 1] = Math.cos(ph) * rad;
+      startArr[n * 3 + 2] = Math.sin(ph) * Math.sin(th) * rad;
+
+      // 打散方向（单位向量）
+      const dr = Math.random() * Math.PI * 2;
+      const dp = Math.acos(2 * Math.random() - 1);
+      scatterArr[n * 3]     = Math.sin(dp) * Math.cos(dr);
+      scatterArr[n * 3 + 1] = Math.cos(dp);
+      scatterArr[n * 3 + 2] = Math.sin(dp) * Math.sin(dr);
+
+      // 轻微提亮暗部、保住色相（不再按亮度线性增益，避免高光洗白）
+      colArr[n * 3]     = Math.min(1, Math.pow(R, 0.92) * 0.96);
+      colArr[n * 3 + 1] = Math.min(1, Math.pow(G, 0.92) * 0.96);
+      colArr[n * 3 + 2] = Math.min(1, Math.pow(B, 0.92) * 0.96);
+
+      const distN = Math.min(1, Math.hypot(X, Y) / Math.max(1, Math.max(planeW, planeH) * 0.55));
+      delayArr[n] = distN * 0.82 + Math.random() * 0.18;
+      sizeArr[n] = 0.72 + Math.random() * 0.62;
+      n++;
+    }
+  }
+
+  window.__lastParticles = { n, cols, rows, planeW, planeH, aspect };
+  if (QS.has('dbg')) {
+    document.getElementById('subline').textContent =
+      n + ' 粒子 · ' + cols + '×' + rows + ' · 画布 ' +
+      planeW.toFixed(2) + '×' + planeH.toFixed(2) + ' · uSize ' +
+      activeMat.uniforms.uSize.value.toFixed(2);
+  }
+  activeGeo.setDrawRange(0, n);
+  attrPos.needsUpdate = true;
+  attrCol.needsUpdate = true;
+  attrStart.needsUpdate = true;
+  attrScatter.needsUpdate = true;
+  attrDelay.needsUpdate = true;
+  attrSize.needsUpdate = true;
+  return n;
+}
+
+/* =========================================================
+   6. 切换照片
+   ========================================================= */
+// 粒子直径按"网格在屏幕上的实际像素跨度"计算，做到分辨率无关
+function updatePointScale() {
+  const visibleH = 2 * CFG.CAM_Z * Math.tan((46 * Math.PI / 180) / 2);
+  const cellWorld = state.cellWorld || 0.045;
+  const px = (cellWorld / visibleH) * window.innerHeight;
+  activeMat.uniforms.uSize.value = Math.max(1.0, Math.min(9.0, px * 1.06));
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function goTo(i, opts = {}) {
+  if (state.busy) return;
+  if (!opts.force && i === state.index) return;
+  i = ((i % state.items.length) + state.items.length) % state.items.length;
+  state.busy = true;
+
+  // 1) 打散当前
+  state.scatterTarget = 1;
+  await sleep(CFG.SWAP_OUT);
+
+  // 2) 淡出
+  state.opacityTarget = 0;
+  await sleep(CFG.SWAP_FADE);
+  state.opacity = 0;
+
+  // 3) 换图重建
+  try {
+    const img = await loadPreview(state.items[i].f);
+    fillFromImage(img);
+  } catch (e) {
+    console.warn(e);
+    state.busy = false;
+    return;
+  }
+
+  state.index = i;
+  state.progress = 0;
+  state.buildStart = clock.elapsedTime;
+  state.scatter = 1;
+  state.scatterTarget = 0;
+
+  // 4) 显影
+  state.opacityTarget = 1;
+  updateHUD();
+  renderStrip();
+
+  await sleep(60);
+  state.busy = false;
+}
+
+/* =========================================================
+   7. HUD / 胶片条
+   ========================================================= */
+const pad = (n, l = 4) => String(n).padStart(l, '0');
+
+function updateHUD() {
+  $('#idxNum').textContent = pad(state.index + 1);
+  $('#totalNum').textContent = pad(state.items.length);
+  $('#fileName').textContent = state.items[state.index].f.replace(/\.jpg$/i, '');
+}
+
+let stripNodes = [];
+function renderStrip() {
+  const strip = $('#strip');
+  const R = 22;
+  const a = Math.max(0, state.index - R);
+  const b = Math.min(state.items.length - 1, state.index + R);
+  strip.innerHTML = '';
+  stripNodes = [];
+  for (let i = a; i <= b; i++) {
+    const el = document.createElement('button');
+    el.className = 'th' + (i === state.index ? ' on' : '');
+    el.style.left = 'calc(50% + ' + ((i - state.index) * 64 - 29) + 'px)';
+    el.dataset.i = i;
+    const im = document.createElement('img');
+    im.loading = 'lazy';
+    im.src = './preview/' + state.items[i].f;
+    im.alt = '';
+    el.appendChild(im);
+    el.addEventListener('click', () => goTo(Number(el.dataset.i)));
+    strip.appendChild(el);
+    stripNodes.push(el);
+  }
+}
+
+function setCamState(text, cls) {
+  $('#camStateText').textContent = text;
+  const dot = $('#camDot');
+  dot.className = 'dot' + (cls ? ' ' + cls : '');
+}
+
+let toastTimer = null;
+function toast(msg, ms = 2600) {
+  const el = $('#toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), ms);
+}
+
+/* =========================================================
+   8. 手势识别
+   ========================================================= */
+const cam = $('#cam');
+const camOverlay = $('#camOverlay');
+const octx = camOverlay.getContext('2d');
+
+let landmarker = null;
+let gesturing = false;
+let lastDetect = 0;
+let swipeCool = 0;
+let gestureMode = 'idle';   // idle | open | fist | neutral
+let modeStreak = 0;
+let modeCandidate = '';
+
+const hand = {
+  hist: [],
+  size: 0.2,
+  cx: 0.5,
+  cy: 0.5,
+  lastSeen: 0,
+};
+
+const CONN = [
+  [0,1],[1,2],[2,3],[3,4],
+  [0,5],[5,6],[6,7],[7,8],
+  [5,9],[9,10],[10,11],[11,12],
+  [9,13],[13,14],[14,15],[15,16],
+  [13,17],[17,18],[18,19],[19,20],[0,17],
+];
+
+async function initGesture() {
+  if (gesturing) return;
+  if (IS_FILE) {
+    toast('请通过「启动.bat」打开，file:// 方式无法调用摄像头', 5200);
+    return;
+  }
+  setCamState('正在唤醒摄像头…', 'warn');
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
+      audio: false,
+    });
+    cam.srcObject = stream;
+    await cam.play().catch(() => {});
+    $('#camPanel').classList.add('show');
+
+    setCamState('正在加载手势模型…', 'warn');
+    const vision = await import('./vendor/vision_bundle.mjs');
+    const fileset = await vision.FilesetResolver.forVisionTasks('./vendor/wasm');
+
+    let opts = {
+      baseOptions: { modelAssetPath: './vendor/hand_landmarker.task', delegate: 'GPU' },
+      runningMode: 'VIDEO',
+      numHands: 1,
+      minHandDetectionConfidence: 0.5,
+      minHandPresenceConfidence: 0.45,
+      minTrackingConfidence: 0.45,
+    };
+    try {
+      landmarker = await vision.HandLandmarker.createFromOptions(fileset, opts);
+    } catch (e) {
+      opts.baseOptions.delegate = 'CPU';
+      landmarker = await vision.HandLandmarker.createFromOptions(fileset, opts);
+    }
+
+    gesturing = true;
+    $('#camBtn').classList.add('hide');
+    setCamState('就绪 · 把手放进画面', 'on');
+    requestAnimationFrame(gestureLoop);
+  } catch (e) {
+    console.warn(e);
+    setCamState('摄像头不可用，已切换鼠标操作', 'warn');
+    $('#camBtn').classList.remove('hide');
+    $('#camBtn').textContent = '重试摄像头';
+    toast('摄像头未授权，可用鼠标：拖拽旋转 / 滚轮缩放 / ← → 翻页 / 空格打散', 5200);
+  }
+}
+
+function gestureLoop() {
+  if (!gesturing) return;
+  const now = performance.now();
+  if (landmarker && cam.readyState >= 2 && now - lastDetect > 32) {
+    lastDetect = now;
+    try {
+      const res = landmarker.detectForVideo(cam, now);
+      onHands(res, now);
+      drawOverlay(res);
+    } catch (e) { /* 忽略单帧异常 */ }
+  }
+  requestAnimationFrame(gestureLoop);
+}
+
+function onHands(res, now) {
+  const has = res && res.landmarks && res.landmarks.length > 0;
+  if (!has) {
+    if (now - hand.lastSeen > 420) {
+      if (gestureMode !== 'idle') {
+        gestureMode = 'idle';
+        setCamState('未检测到手 · 3 秒后自动聚合', '');
+      }
+      hand.hist.length = 0;
+      hand.size += (0.2 - hand.size) * 0.05;
+      // 3.2 秒无手：自动回到聚合、视角回正
+      if (now - hand.lastSeen > 3200) {
+        if (!state.busy && state.scatterTarget > 0.5 && !state.tour) state.scatterTarget = 0;
+        state.rotXT *= 0.96;
+        state.rotYT *= 0.96;
+      }
+    }
+    return;
+  }
+
+  hand.lastSeen = now;
+  const lm = res.landmarks[0];
+  const wrist = lm[0], mcp = lm[9];
+  const hs = Math.hypot(wrist.x - mcp.x, wrist.y - mcp.y) + 1e-6;
+
+  let sum = 0;
+  for (const t of [8, 12, 16, 20]) {
+    sum += Math.hypot(lm[t].x - wrist.x, lm[t].y - wrist.y);
+  }
+  const openness = (sum / 4) / hs;   // 握拳 ≈1.1，张开 ≈2.2
+
+  hand.size += (hs - hand.size) * 0.18;
+  hand.cx += ((1 - lm[9].x) - hand.cx) * 0.22;
+  hand.cy += (lm[9].y - hand.cy) * 0.22;
+
+  // 手势判定（连续 3 帧一致才切换）
+  let cand = 'neutral';
+  if (openness > 1.78) cand = 'open';
+  else if (openness < 1.32) cand = 'fist';
+  else cand = gestureMode === 'open' ? 'open' : (gestureMode === 'fist' ? 'fist' : 'neutral');
+
+  if (cand !== modeCandidate) { modeCandidate = cand; modeStreak = 0; }
+  else modeStreak++;
+
+  if (modeStreak >= 2 && cand !== gestureMode) {
+    gestureMode = cand;
+    if (cand === 'open') {
+      state.scatterTarget = 0;
+      setCamState('张开 · 聚合显影', 'on');
+    } else if (cand === 'fist') {
+      state.scatterTarget = 1;
+      setCamState('握拳 · 粒子打散', 'on');
+    } else {
+      setCamState('手部移动中', 'on');
+    }
+  }
+
+  // 滑动切页（镜像坐标系）
+  hand.hist.push({ t: now, x: hand.cx });
+  while (hand.hist.length && now - hand.hist[0].t > 330) hand.hist.shift();
+  if (hand.hist.length > 4 && now > swipeCool && !state.busy) {
+    const delta = hand.hist[hand.hist.length - 1].x - hand.hist[0].x;
+    if (Math.abs(delta) > 0.155) {
+      swipeCool = now + 950;
+      hand.hist.length = 0;
+      if (delta < 0) { goTo(state.index + 1); toast('下一张'); }
+      else { goTo(state.index - 1); toast('上一张'); }
+    }
+  }
+
+  // 视差
+  state.rotYT = (hand.cx - 0.5) * 0.62;
+  state.rotXT = (hand.cy - 0.5) * 0.40;
+
+  // 手掌远近 → 推拉
+  const t = Math.max(0, Math.min(1, (hand.size - 0.11) / 0.20));
+  state.camZT = 13.6 - t * 5.2;
+}
+
+function drawOverlay(res) {
+  const W = camOverlay.width, H = camOverlay.height;
+  octx.clearRect(0, 0, W, H);
+  if (!res || !res.landmarks || !res.landmarks.length) return;
+  const lm = res.landmarks[0];
+
+  octx.lineWidth = 2;
+  octx.strokeStyle = 'rgba(143,215,255,.55)';
+  for (const [a, b] of CONN) {
+    octx.beginPath();
+    octx.moveTo(lm[a].x * W, lm[a].y * H);
+    octx.lineTo(lm[b].x * W, lm[b].y * H);
+    octx.stroke();
+  }
+  for (let i = 0; i < lm.length; i++) {
+    const isTip = i === 4 || i === 8 || i === 12 || i === 16 || i === 20;
+    octx.beginPath();
+    octx.arc(lm[i].x * W, lm[i].y * H, isTip ? 4 : 2.2, 0, Math.PI * 2);
+    octx.fillStyle = isTip ? 'rgba(255,214,150,.95)' : 'rgba(143,215,255,.9)';
+    octx.fill();
+  }
+}
+
+/* =========================================================
+   9. 交互（鼠标 / 键盘 / 按钮）
+   ========================================================= */
+let dragging = false, lastPX = 0, lastPY = 0;
+
+canvas.addEventListener('pointerdown', (e) => {
+  dragging = true; lastPX = e.clientX; lastPY = e.clientY;
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (!dragging) return;
+  const dx = (e.clientX - lastPX) / innerWidth;
+  const dy = (e.clientY - lastPY) / innerHeight;
+  lastPX = e.clientX; lastPY = e.clientY;
+  state.rotYT = Math.max(-0.9, Math.min(0.9, state.rotYT + dx * 2.2));
+  state.rotXT = Math.max(-0.6, Math.min(0.6, state.rotXT + dy * 1.6));
+});
+canvas.addEventListener('pointerup', (e) => {
+  dragging = false;
+  try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+});
+
+let wheelAcc = 0;
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  wheelAcc += e.deltaY * 0.0016;
+  state.camZT = Math.max(6.6, Math.min(15.5, state.camZT + wheelAcc * 3.0));
+  wheelAcc = 0;
+}, { passive: false });
+
+addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight') { goTo(state.index + 1); toast('下一张'); }
+  else if (e.key === 'ArrowLeft') { goTo(state.index - 1); toast('上一张'); }
+  else if (e.key === ' ') {
+    e.preventDefault();
+    state.scatterTarget = state.scatterTarget > 0.5 ? 0 : 1;
+    toast(state.scatterTarget ? '打散' : '聚合');
+  } else if (e.key === 'f' || e.key === 'F') {
+    toggleFull();
+  } else if (e.key === 't' || e.key === 'T') {
+    toggleTour();
+  }
+});
+
+$('#btnScatter').addEventListener('click', () => {
+  state.scatterTarget = state.scatterTarget > 0.5 ? 0 : 1;
+  toast(state.scatterTarget ? '粒子打散' : '粒子聚合');
+});
+
+function toggleFull() {
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+  else document.exitFullscreen?.();
+}
+$('#btnFull').addEventListener('click', toggleFull);
+
+function toggleTour() {
+  state.tour = !state.tour;
+  $('#btnTour').classList.toggle('on', state.tour);
+  clearInterval(state.tourTimer);
+  if (state.tour) {
+    toast('自动巡游中 · 每 4.5 秒切换一张');
+    state.tourTimer = setInterval(() => {
+      if (!state.busy) goTo(state.index + 1);
+    }, 4500);
+  }
+}
+$('#btnTour').addEventListener('click', toggleTour);
+
+$('#camBtn').addEventListener('click', initGesture);
+
+addEventListener('resize', () => {
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  updatePointScale();
+});
+
+/* =========================================================
+   10. 主循环
+   ========================================================= */
+const clock = new THREE.Clock();
+let stillFrames = 0;
+
+function animate() {
+  const dt = Math.min(0.05, clock.getDelta());
+  const t = clock.elapsedTime;
+
+  // 聚合进度
+  if (state.progress < 1) {
+    state.progress = Math.min(1, (t - state.buildStart) / CFG.BUILD_TIME);
+  }
+
+  // 打散量
+  const k = 1 - Math.pow(0.001, dt);
+  state.scatter += (state.scatterTarget - state.scatter) * Math.min(1, dt * 5.5);
+  state.opacity += (state.opacityTarget - state.opacity) * Math.min(1, dt * 6.0);
+
+  // 打散时轻微自转
+  state.spin += state.scatter * 0.16 * dt;
+
+  state.rotX += (state.rotXT - state.rotX) * Math.min(1, dt * 3.0);
+  state.rotY += (state.rotYT - state.rotY) * Math.min(1, dt * 2.2);
+
+  world.rotation.x = state.rotX;
+  world.rotation.y = state.rotY + state.spin;
+
+  state.camZ += (state.camZT - state.camZ) * Math.min(1, dt * 2.6);
+  camera.position.z = state.camZ;
+
+  activeMat.uniforms.uProgress.value = state.progress;
+  activeMat.uniforms.uScatter.value = state.scatter;
+  activeMat.uniforms.uTime.value = t;
+  activeMat.uniforms.uOpacity.value = state.opacity;
+  activeMat.uniforms.uDpr.value = renderer.getPixelRatio();
+
+  if (galaxyMat) {
+    galaxyMat.uniforms.uDpr.value = renderer.getPixelRatio();
+    galaxyMat.uniforms.uGalaxyOpacity.value = 1.15 - state.scatter * 0.2;
+  }
+
+  renderer.render(scene, camera);
+
+  if (STILL && ++stillFrames > 10) return;   // 静态预览：渲染若干帧后停住
+  requestAnimationFrame(animate);
+}
+
+/* =========================================================
+   11. 启动
+   ========================================================= */
+async function boot() {
+  if (IS_FILE) {
+    $('#ldTip').innerHTML = '请双击运行 <b style="color:#8fd7ff">启动.bat</b><br>（file:// 无法载入数据与摄像头）';
+    $('#ldTip').style.lineHeight = '2.2';
+    return;
+  }
+  try {
+    await loadData();
+  } catch (e) {
+    console.error(e);
+    $('#ldTip').textContent = '数据载入失败：' + e.message;
+    return;
+  }
+
+  $('#totalNum').textContent = pad(state.items.length);
+  $('#subline').textContent = state.items.length + ' 张场景影像 · 手势遥控粒子空间';
+
+  const startIdx = Math.max(0, Math.min(state.items.length - 1, parseInt(QS.get('i') || '0', 10) || 0));
+  const first = await loadPreview(state.items[startIdx].f);
+  fillFromImage(first);
+  state.index = startIdx;
+  state.buildStart = 0;
+  state.progress = 0;
+  state.opacity = 1;
+  state.opacityTarget = 1;
+  state.scatter = 1;
+  state.scatterTarget = 0;
+
+  updateHUD();
+  renderStrip();
+
+  if (STILL) {
+    state.progress = 1;
+    state.scatter = QS.has('scatter') ? 1 : 0;
+    state.scatterTarget = state.scatter;
+    state.buildStart = -10;
+    document.getElementById('loader').style.display = 'none';
+  }
+
+  animate();
+
+  if (!STILL) {
+    setTimeout(() => $('#loader').classList.add('done'), 420);
+    setTimeout(initGesture, 900);
+  }
+}
+
+boot();
+</script>
+</body>
+</html>
